@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RAIDER EDGE | Stash sync</title>
+<style>:root{color-scheme:dark}body{background:#091619;color:#eee5cb;font:17px/1.4 Bahnschrift,Arial;margin:4vh auto;padding:0 24px;max-width:700px}h1{font:42px Impact;margin:12px 0}small,a,output{color:#98daca}label{display:block;margin:14px 0}input,button{background:#193034;border:1px solid #52726f;color:white;border-radius:6px;font:inherit;padding:10px;box-sizing:border-box}input{width:100%;margin-top:4px}button{cursor:pointer;margin:3px 4px 3px 0}button:disabled{opacity:.55}button[type=submit]{background:#ff873f;font-weight:bold;color:#131b1b;border:none}output{display:block;margin:15px 0}section{border:1px solid #436460;border-radius:8px;padding:16px;background:#112328}#state{white-space:pre-line;margin:0 0 10px}#clear{color:#ffb08b}</style>
+<small>RAIDER EDGE　 /　 STEAM　 /　 ARC TRACKER</small><h1>Stash sync</h1>
+<section><p id="state">Checking the local helper…</p><button id="refresh" disabled>Sync now</button><button id="clear">Disconnect &amp; delete saved keys</button></section>
+<p>Auto-sync checks ARC Tracker every 5 minutes while the local helper runs. Update ARC Tracker first so it has your latest in-game stash.</p>
+<form autocomplete="off" id="keys"><label>App key<input id="app" type="password" required placeholder="arc_k1_…" autocomplete="off"></label>
+<label>Personal key · stash:read and hideout:read for workshop levels<input id="user" type="password" required placeholder="arc_u1_…" autocomplete="off"></label>
+<p>Enabling sync saves both keys on this PC using Windows account encryption. Your keys go only to the local helper and ARC Tracker. Material counts stay in memory. Manual counts stay separate.</p>
+<button type="submit">Enable auto-sync</button> <button type="button" id="once">Import once without saving</button></form>
+<output id="report" aria-live="polite"></output><a href="/widget">Open widget →</a>　<a href="https://arctracker.io/developers/docs" rel="noreferrer" target="_blank">API setup instructions</a>
+<script>
+const $=id=>document.getElementById(id),form=$('keys');
+let pending=false,enabled=false;
+const stamp=t=>new Date(t).toLocaleString();
+async function statusUpdate(){
+ try{
+  const res=await fetch('/sync-state',{cache:'no-store'});if(!res.ok)throw Error();
+  const s=await res.json();enabled=s.enabled;
+  $('state').textContent=[s.busy?'Syncing…':s.paused?'Auto-sync paused · Re-enter valid keys':enabled?'Auto-sync on · Every 5 minutes':'Auto-sync off',s.at?'Last successful read · '+stamp(s.at):'No stash loaded',s.next?'Next check · '+stamp(s.next):'',s.issue].filter(Boolean).join('\n');
+  $('refresh').disabled=pending||s.busy||!enabled;
+  $('clear').disabled=pending||s.busy||(!enabled&&!s.at);
+  $('once').hidden=enabled;
+ }catch{$('state').textContent='Cannot reach the local helper.'}
+}
+async function submit(action){
+ if(pending)return;
+ const payload={action};
+ if(['enable','once'].includes(action)){
+  if(!form.reportValidity())return;
+  payload.app=$('app').value.trim();payload.user=$('user').value.trim();
+ }
+ if(action==='clear'&&!confirm('Remove the saved keys and restore manual counts?'))return;
+ form.reset();pending=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);
+ $('report').textContent='Working…';
+ try{const r=await fetch('/stash',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});$('report').textContent=(await r.json()).message}
+ catch{$('report').textContent='Local helper unavailable.'}
+ finally{pending=false;form.querySelectorAll('button').forEach(b=>b.disabled=false);statusUpdate()}
+}
+form.onsubmit=e=>{e.preventDefault();submit('enable')};
+for(const action of ['once','clear','refresh'])$(action).onclick=()=>submit(action);
+statusUpdate();setInterval(statusUpdate,10000)
+</script></html>

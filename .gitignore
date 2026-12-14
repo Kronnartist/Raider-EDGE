@@ -1,0 +1,13 @@
+/release/
+/catalog.json*
+/test-*.html
+/*.png
+*.dpapi*
+*.log
+.env*
+node_modules/
+*.zip
+*.tmp
+*.key
+*.pem
+*.local.*
